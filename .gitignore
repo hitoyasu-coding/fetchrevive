@@ -1,0 +1,27 @@
+# 本地 SDK 路径与所有私人凭证（高德 Key、签名、推送）——严禁提交
+local.properties
+*.jks
+*.keystore
+
+# Gradle / Kotlin / Android 构建产物
+.gradle/
+.kotlin/
+build/
+app/build/
+**/build/
+.cxx/
+.externalNativeBuild/
+
+# IDE
+.idea/
+*.iml
+*.ipr
+*.iws
+
+# 系统
+.DS_Store
+Thumbs.db
+
+# 本地临时文件
+*.log
+local.properties.bak

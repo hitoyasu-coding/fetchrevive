@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <!-- 24dp small icon canvas with a 22dp silhouette; only alpha is used by the system. -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M23,12L22.95,15.97L22.81,17.6L22.57,18.8L22.24,19.78L21.8,20.58L21.25,21.25L20.58,21.8L19.78,22.24L18.8,22.57L17.6,22.81L15.97,22.95L12,23L8.03,22.95L6.4,22.81L5.2,22.57L4.22,22.24L3.42,21.8L2.75,21.25L2.2,20.58L1.76,19.78L1.43,18.8L1.19,17.6L1.05,15.97L1,12L1.05,8.03L1.19,6.4L1.43,5.2L1.76,4.22L2.2,3.42L2.75,2.75L3.42,2.2L4.22,1.76L5.2,1.43L6.4,1.19L8.03,1.05L12,1L15.97,1.05L17.6,1.19L18.8,1.43L19.78,1.76L20.58,2.2L21.25,2.75L21.8,3.42L22.24,4.22L22.57,5.2L22.81,6.4L22.95,8.03Z M8,6.8H16.2V9.8H11.2V11.4H15V14.4H11.2V17.2H8Z" />
+</vector>

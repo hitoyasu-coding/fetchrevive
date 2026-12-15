@@ -1,0 +1,15 @@
+# 复制本文件为 local.properties，并填入你自己的值。
+# local.properties 已被 .gitignore 排除，绝不会提交到版本库。
+
+# Android SDK 路径（按你的本机环境填写，Windows 路径用双反斜杠转义）
+sdk.dir=/path/to/Android/Sdk
+
+# 高德地图 Key（必填，否则地图与定位不可用；申请方法见 README.md 第 3 节）
+AMAP_KEY=你的高德Key
+
+# 发布签名（可选；不填则用系统默认 debug 签名构建，仍可安装运行）
+# 路径相对项目根目录；请务必使用你自己的 keystore，不要提交进仓库
+RELEASE_STORE_FILE=app/your-release.jks
+RELEASE_STORE_PASSWORD=你的keystore密码
+RELEASE_KEY_ALIAS=你的别名
+RELEASE_KEY_PASSWORD=你的key密码
