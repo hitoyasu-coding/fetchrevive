@@ -121,6 +121,8 @@ import com.kyant.backdrop.catalog.components.LiquidSlider
 import com.kyant.backdrop.catalog.components.LiquidToggle
 import com.itos.coui.layout.CouiPageColors
 import com.itos.coui.layout.CouiPageDefaults
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import com.itos.coui.text.CouiTextKind
 import com.itos.coui.text.Text
 import com.itos.coui.theme.LocalCouiTextStyle
@@ -144,7 +146,29 @@ fun HomeScreen(
     val runtime by FetchBleManager.state.collectAsStateWithLifecycle()
     val pushToken by PushManager.deviceToken.collectAsStateWithLifecycle()
     val pushProvider by PushManager.provider.collectAsStateWithLifecycle()
-    val colors = CouiPageDefaults.themeColors()
+    // 高德地图标准/卫星显示模式，跨旋转与主题切换保留。
+    var satelliteMap by rememberSaveable { mutableStateOf(false) }
+    // 面板背后地图亮度（0..1），卫星图下据此自动切换文字配色。
+    var panelBrightness by remember { mutableFloatStateOf(0.5f) }
+    val baseColors = CouiPageDefaults.themeColors()
+    // 卫星图影像明暗极端，面板 tint 很薄，固定文字色会随背后影像失去对比度。
+    // 依据面板背后实时亮度在深/浅文字间插值，保证任意底图下都可读。
+    val adaptiveInk: androidx.compose.ui.graphics.Color? = if (satelliteMap) {
+        // 硬阈值切纯色：线性插值会得到灰字（对比度最差），必须在阈值处直接切到纯白/纯黑。
+        // 阈值 0.5：背后偏暗用白字，偏亮用黑字；文字另加描边补足中等亮度下的对比度。
+        if (panelBrightness < 0.5f) {
+            androidx.compose.ui.graphics.Color(0xFFFFFFFF)
+        } else {
+            androidx.compose.ui.graphics.Color(0xFF0A0E12)
+        }
+    } else null
+    val colors = if (adaptiveInk != null) {
+        baseColors.copy(
+            title = adaptiveInk,
+            summary = adaptiveInk.copy(alpha = 0.82f),
+            disabled = adaptiveInk.copy(alpha = 0.45f)
+        )
+    } else baseColors
     val context = LocalContext.current
     val dark = isSystemInDarkTheme()
     // 蓝牙未开启提醒弹窗：点按扫描时若系统蓝牙关闭则弹出，可关闭。
@@ -160,8 +184,6 @@ fun HomeScreen(
     val lowPower by PowerProfile.lowPower.collectAsStateWithLifecycle()
 
     var tab by rememberSaveable { mutableStateOf(AppTab.ITEMS) }
-    // 高德地图标准/卫星显示模式，跨旋转与主题切换保留。
-    var satelliteMap by rememberSaveable { mutableStateOf(false) }
     var selectedAddress by rememberSaveable { mutableStateOf<String?>(null) }
     var keyInput by rememberSaveable { mutableStateOf(AppSettingsStore.amapKey.value) }
     var backProgress by remember { mutableFloatStateOf(0f) }
@@ -237,6 +259,7 @@ fun HomeScreen(
         BackHandler(enabled = backEnabled) { navigateBack() }
     }
 
+    CompositionLocalProvider(LocalAdaptiveInk provides adaptiveInk) {
     Box(Modifier.fillMaxSize()) {
     BoxWithConstraints(
         Modifier.fillMaxSize()
@@ -340,6 +363,7 @@ fun HomeScreen(
                 locateAtTopEnd = compact,
                 satelliteMap = satelliteMap,
                 onSatelliteMapChange = { satelliteMap = it },
+                onBrightness = { panelBrightness = it },
                 onClusterClick = { address ->
                     // 点击哪个图标就打开对应设备详情。
                     selectedAddress = address
@@ -749,6 +773,7 @@ fun HomeScreen(
         }
     }
     }
+    }
 }
 
 /**
@@ -792,7 +817,7 @@ private fun SheetShell(
     dragOffsetState: State<Float>? = null,
     content: @Composable BoxScope.() -> Unit
 ) {
-    val colors = CouiPageDefaults.themeColors()
+    val colors = adaptiveThemeColors()
     Box(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize()) {
             content()
@@ -835,10 +860,8 @@ private fun SheetHeader(
 ) {
     val resolvedTitleColor = if (titleColor.isSpecified) {
         titleColor
-    } else if (isSystemInDarkTheme()) {
-        Color.White
     } else {
-        Color(0xFF11151B)
+        LocalAdaptiveInk.current ?: (if (isSystemInDarkTheme()) Color.White else Color(0xFF11151B))
     }
     val resolvedSubtitleColor = if (subtitleColor.isSpecified) {
         subtitleColor
@@ -1084,7 +1107,7 @@ private fun AppRail(
     dark: Boolean,
     onSelect: (AppTab) -> Unit
 ) {
-    val colors = CouiPageDefaults.themeColors()
+    val colors = adaptiveThemeColors()
     val items = listOf(
         Triple(AppTab.ITEMS, "物品", "key"),
         Triple(AppTab.MAP, "地图", "map"),
@@ -1223,7 +1246,9 @@ private fun FilterRow(
                 Text(
                     text = item,
                     kind = CouiTextKind.ItemTitle,
-                    color = if (selected) Color.White else colors.title
+                    // 芯片有独立白/黑底（surfaceColor），文字须按自身底色取值，
+                    // 不能跟随面板的自适应 title（卫星图下会被改成白字导致白底白字）。
+                    color = if (selected) Color.White else (if (dark) Color.White else Color(0xFF11151B))
                 )
             }
         }
@@ -1373,7 +1398,7 @@ private fun GlassGroup(
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val colors = CouiPageDefaults.themeColors()
+    val colors = adaptiveThemeColors()
     Column(modifier.fillMaxWidth()) {
         // 与一级页面分组一致：标题在玻璃框外，卡片内容在框内。
         Text(text = title, kind = CouiTextKind.ItemTitle, color = colors.title)
@@ -2223,4 +2248,22 @@ private fun formatTime(time: Long): String {
         diff < 86_400_000 -> "${diff / 3_600_000} 小时前"
         else -> SimpleDateFormat("MM-dd HH:mm", Locale.getDefault()).format(Date(time))
     }
+}
+
+
+// 卫星图下依据背后亮度自适应生成的文字色；null 表示用主题默认色。
+private val LocalAdaptiveInk = compositionLocalOf<androidx.compose.ui.graphics.Color?> { null }
+
+// 子页面统一入口：读取自适应色并覆盖 CouiPageColors 的文字相关字段。
+@Composable
+private fun adaptiveThemeColors(): CouiPageColors {
+    val base = CouiPageDefaults.themeColors()
+    val ink = LocalAdaptiveInk.current
+    return if (ink != null) {
+        base.copy(
+            title = ink,
+            summary = ink.copy(alpha = 0.82f),
+            disabled = ink.copy(alpha = 0.45f)
+        )
+    } else base
 }
