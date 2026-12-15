@@ -55,7 +55,9 @@ import com.example.fetchrevive.devices.FetchDevice
 import com.example.fetchrevive.devices.iconNameForCategory
 import com.example.fetchrevive.location.AmapLocator
 import com.example.fetchrevive.location.LastLocationStore
-import com.kyant.backdrop.backdrops.rememberCanvasBackdrop
+import com.kyant.backdrop.Backdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.catalog.components.LiquidButton
 import com.kyant.shapes.Capsule
 import ui.feice.mochi.icons.MochiIonicon
@@ -131,6 +133,51 @@ private fun AMap.applySystemMapTheme(darkMode: Boolean, satelliteMap: Boolean) {
     }
     if (mapType != desired) setMapType(desired)
 }
+
+/**
+ * 采样地图截图指定区域的平均相对亮度（0..1），用于卫星图下自动切换文字配色。
+ * 只遍历稀疏采样点，10fps 调用也不会有明显开销。
+ */
+internal fun sampleRegionLuminance(
+    bitmap: Bitmap,
+    rect: android.graphics.RectF?
+): Float? {
+    val w = bitmap.width
+    val h = bitmap.height
+    if (w <= 0 || h <= 0) return null
+    // rect 为屏幕物理像素坐标，与截图同坐标系；未给出时取画面下半部（面板通常所在处）。
+    val q = if (rect != null) {
+        Quad(
+            rect.left.toInt().coerceIn(0, w),
+            rect.top.toInt().coerceIn(0, h),
+            rect.right.toInt().coerceIn(0, w),
+            rect.bottom.toInt().coerceIn(0, h)
+        )
+    } else {
+        Quad(0, (h * 0.55f).toInt(), w, h)
+    }
+    val (x0, y0, x1, y1) = q
+    if (x1 <= x0 || y1 <= y0) return null
+    // 最多 12x12 采样点
+    val steps = 12
+    var sum = 0.0
+    var count = 0
+    for (i in 0 until steps) {
+        for (j in 0 until steps) {
+            val px = x0 + ((x1 - x0) * (i + 0.5f) / steps).toInt()
+            val py = y0 + ((y1 - y0) * (j + 0.5f) / steps).toInt()
+            val argb = bitmap.getPixel(px.coerceIn(0, w - 1), py.coerceIn(0, h - 1))
+            val r = (argb shr 16) and 0xFF
+            val g = (argb shr 8) and 0xFF
+            val b = argb and 0xFF
+            sum += (0.299 * r + 0.587 * g + 0.114 * b) / 255.0
+            count++
+        }
+    }
+    return if (count == 0) null else (sum / count).toFloat()
+}
+
+private data class Quad(val x0: Int, val y0: Int, val x1: Int, val y1: Int)
 
 /**
  * 高频获取地图截图，仅用于浮层背后的近实时高斯模糊。
@@ -217,6 +264,7 @@ fun AmapDevicesMapView(
     darkMode: Boolean = isSystemInDarkTheme(),
     snapshotEnabled: Boolean = true,
     onSnapshot: (Bitmap) -> Unit = {},
+    onBrightness: (Float) -> Unit = {},
     focusAddress: String? = null,
     gesturesEnabled: Boolean = true,
     blockedRegion: (() -> android.graphics.RectF?)? = null,
@@ -227,12 +275,13 @@ fun AmapDevicesMapView(
     onClusterClick: ((String) -> Unit)? = null
 ) {
     val mapView = rememberAmapView()
+    // 地图单独记录到实时图层；按钮/气泡在该图层之外采样，得到每帧更新的折射，而非快照。
+    val mapLayerBackdrop = rememberLayerBackdrop()
     val mapRef = remember { mutableStateOf<AMap?>(null) }
     val density = androidx.compose.ui.platform.LocalDensity.current
     var cameraAddress by remember { mutableStateOf<String?>(null) }
     var initialCameraApplied by remember { mutableStateOf(false) }
     var clusterOverlays by remember { mutableStateOf<List<ClusterOverlay>>(emptyList()) }
-    var mapSnapshot by remember { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
     var currentLocation by remember { mutableStateOf<LastLocationStore.LastLocation?>(null) }
     var locating by remember { mutableStateOf(false) }
     val context = LocalContext.current
@@ -287,7 +336,8 @@ fun AmapDevicesMapView(
 
     MapSnapshotScheduler(mapRef, snapshotEnabled) { bitmap ->
         onSnapshot(bitmap)
-        mapSnapshot = bitmap.asImageBitmap()
+        // 采样面板背后区域亮度，供卫星图下自动切换文字配色。
+        sampleRegionLuminance(bitmap, blockedRegion?.invoke())?.let { onBrightness(it) }
     }
 
     fun refreshOverlays(aMap: AMap) {
@@ -309,6 +359,9 @@ fun AmapDevicesMapView(
     }
 
     Box(modifier) {
+        // 地图单独成层并记录到实时 backdrop；下面的按钮/气泡位于该层之外，
+        // 采样到的是纯地图图层的每帧画面（不是快照），且不会把自身画进采样源。
+        Box(Modifier.fillMaxSize().layerBackdrop(mapLayerBackdrop)) {
         AndroidView(
             modifier = Modifier.fillMaxSize(),
             factory = {
@@ -374,11 +427,12 @@ fun AmapDevicesMapView(
                 refreshOverlays(aMap)
             }
         )
+        }  // end map-layer Box
 
         clusterOverlays.forEach { cluster ->
             GlassClusterBubble(
                 cluster = cluster,
-                snapshot = mapSnapshot,
+                backdrop = mapLayerBackdrop,
                 darkMode = darkMode,
                 onClick = { onClusterClick?.invoke(cluster.address) },
                 onEntryClick = { address -> onClusterClick?.invoke(address) }
@@ -388,7 +442,7 @@ fun AmapDevicesMapView(
         // 标准图/卫星图切换，与一键定位同款玻璃按钮。
         if (onSatelliteMapChange != null) {
             MapGlassIconButton(
-                snapshot = mapSnapshot,
+                backdrop = mapLayerBackdrop,
                 darkMode = darkMode,
                 icon = if (satelliteMap) "map" else "globe",
                 description = if (satelliteMap) "切换到标准地图" else "切换到卫星地图",
@@ -399,7 +453,7 @@ fun AmapDevicesMapView(
             )
         }
         MapLocateButton(
-            snapshot = mapSnapshot,
+            backdrop = mapLayerBackdrop,
             darkMode = darkMode,
             locating = locating,
             bottomPadding = locateBottomPadding,
@@ -412,7 +466,7 @@ fun AmapDevicesMapView(
 
 @Composable
 private fun BoxScope.MapGlassIconButton(
-    snapshot: androidx.compose.ui.graphics.ImageBitmap?,
+    backdrop: Backdrop,
     darkMode: Boolean,
     icon: String,
     description: String,
@@ -422,15 +476,6 @@ private fun BoxScope.MapGlassIconButton(
     tint: Color? = null,
     onClick: () -> Unit
 ) {
-    var buttonOffset by remember { mutableStateOf(Offset.Zero) }
-    val backdrop = rememberCanvasBackdrop {
-        // 先铺一层中性底色：快照为空或镜头移动中未刷新时，玻璃不会采样到黑色方框。
-        drawRect(if (darkMode) Color(0xFF1B2A38) else Color(0xFFEAF2F5))
-        val bitmap = snapshot
-        if (bitmap != null) {
-            drawImage(bitmap, topLeft = Offset(-buttonOffset.x, -buttonOffset.y))
-        }
-    }
     LiquidButton(
         onClick = onClick,
         backdrop = backdrop,
@@ -443,7 +488,6 @@ private fun BoxScope.MapGlassIconButton(
                     Modifier.navigationBarsPadding().padding(bottom = bottomPadding, end = 16.dp)
                 }
             )
-            .onGloballyPositioned { buttonOffset = it.positionInParent() }
             .semantics { contentDescription = description },
         height = 48.dp,
         horizontalPadding = 12.dp,
@@ -459,7 +503,7 @@ private fun BoxScope.MapGlassIconButton(
 
 @Composable
 private fun BoxScope.MapLocateButton(
-    snapshot: androidx.compose.ui.graphics.ImageBitmap?,
+    backdrop: Backdrop,
     darkMode: Boolean,
     locating: Boolean,
     bottomPadding: Dp = 16.dp,
@@ -467,7 +511,7 @@ private fun BoxScope.MapLocateButton(
     onClick: () -> Unit
 ) {
     MapGlassIconButton(
-        snapshot = snapshot,
+        backdrop = backdrop,
         darkMode = darkMode,
         icon = "locate",
         description = "一键定位",
@@ -481,19 +525,11 @@ private fun BoxScope.MapLocateButton(
 @Composable
 private fun GlassClusterBubble(
     cluster: ClusterOverlay,
-    snapshot: androidx.compose.ui.graphics.ImageBitmap?,
+    backdrop: Backdrop,
     darkMode: Boolean,
     onClick: () -> Unit,
     onEntryClick: (String) -> Unit
 ) {
-    val backdrop = rememberCanvasBackdrop {
-        // 与定位按钮同理：快照切换帧先以中性底色兜底，避免黑色采样块。
-        drawRect(if (darkMode) Color(0xFF1B2A38) else Color(0xFFEAF2F5))
-        val bitmap = snapshot
-        if (bitmap != null) {
-            drawImage(bitmap, topLeft = Offset(-cluster.x.toFloat(), -cluster.y.toFloat()))
-        }
-    }
     val shownEntries = cluster.entries.take(3)
     val iconCount = shownEntries.size.coerceAtLeast(1)
     val capsuleWidth = (56 + (iconCount - 1) * 42).dp
