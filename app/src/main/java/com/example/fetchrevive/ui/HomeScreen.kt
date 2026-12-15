@@ -160,8 +160,8 @@ fun HomeScreen(
     val lowPower by PowerProfile.lowPower.collectAsStateWithLifecycle()
 
     var tab by rememberSaveable { mutableStateOf(AppTab.ITEMS) }
-    // 高德地图扁平/3D 显示模式，跨旋转与主题切换保留。
-    var flatMap by rememberSaveable { mutableStateOf(false) }
+    // 高德地图标准/卫星显示模式，跨旋转与主题切换保留。
+    var satelliteMap by rememberSaveable { mutableStateOf(false) }
     var selectedAddress by rememberSaveable { mutableStateOf<String?>(null) }
     var keyInput by rememberSaveable { mutableStateOf(AppSettingsStore.amapKey.value) }
     var backProgress by remember { mutableFloatStateOf(0f) }
@@ -338,8 +338,8 @@ fun HomeScreen(
                 gesturesEnabled = true,
                 blockedRegion = { panelScreenRect },
                 locateAtTopEnd = compact,
-                flatMap = flatMap,
-                onFlatMapChange = { flatMap = it },
+                satelliteMap = satelliteMap,
+                onSatelliteMapChange = { satelliteMap = it },
                 onClusterClick = { address ->
                     // 点击哪个图标就打开对应设备详情。
                     selectedAddress = address

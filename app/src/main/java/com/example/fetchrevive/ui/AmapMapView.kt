@@ -122,11 +122,14 @@ private fun AmapLifecycle(mapView: TextureMapView) {
     }
 }
 
-private fun AMap.applySystemMapTheme(darkMode: Boolean, flatMap: Boolean) {
-    val desired = if (darkMode) AMap.MAP_TYPE_NIGHT else AMap.MAP_TYPE_NORMAL
+private fun AMap.applySystemMapTheme(darkMode: Boolean, satelliteMap: Boolean) {
+    // 卫星图是影像图层，不随深浅主题变化；标准图跟随系统深浅色切换日间/夜间图层。
+    val desired = when {
+        satelliteMap -> AMap.MAP_TYPE_SATELLITE
+        darkMode -> AMap.MAP_TYPE_NIGHT
+        else -> AMap.MAP_TYPE_NORMAL
+    }
     if (mapType != desired) setMapType(desired)
-    // 扁平模式：关闭 3D 建筑并把俯仰角压平；3D 模式恢复建筑显示。
-    showBuildings(!flatMap)
 }
 
 /**
@@ -174,7 +177,7 @@ fun AmapMapView(
         },
         update = { view ->
             val aMap = view.map
-            aMap.applySystemMapTheme(darkMode, flatMap = false)
+            aMap.applySystemMapTheme(darkMode, satelliteMap = false)
             if (renderedLocation != lastLocation) {
                 renderedLocation = lastLocation
                 aMap.clear()
@@ -219,8 +222,8 @@ fun AmapDevicesMapView(
     blockedRegion: (() -> android.graphics.RectF?)? = null,
     locateBottomPadding: Dp = 16.dp,
     locateAtTopEnd: Boolean = false,
-    flatMap: Boolean = false,
-    onFlatMapChange: ((Boolean) -> Unit)? = null,
+    satelliteMap: Boolean = false,
+    onSatelliteMapChange: ((Boolean) -> Unit)? = null,
     onClusterClick: ((String) -> Unit)? = null
 ) {
     val mapView = rememberAmapView()
@@ -244,8 +247,7 @@ fun AmapDevicesMapView(
                     currentLocation = location
                     mapRef.value?.animateCamera(
                         CameraUpdateFactory.newLatLngZoom(
-                            LatLng(location.latitude, location.longitude),
-                            16f
+                            LatLng(location.latitude, location.longitude), 16f
                         ),
                         450,
                         null
@@ -315,7 +317,6 @@ fun AmapDevicesMapView(
                 mapView.apply {
                     map.uiSettings.isZoomControlsEnabled = false
                     map.uiSettings.isMyLocationButtonEnabled = false
-                    map.uiSettings.isTiltGesturesEnabled = false
                     map.uiSettings.isRotateGesturesEnabled = false
                 }
                 MapTouchGuardLayout(it).apply {
@@ -330,17 +331,8 @@ fun AmapDevicesMapView(
                 guard.blockedRegion = blockedRegion ?: { null }
                 val aMap = mapView.map
                 mapRef.value = aMap
-                aMap.applySystemMapTheme(darkMode, flatMap)
-                if (flatMap) {
-                    val cp = aMap.cameraPosition
-                    if (cp.tilt != 0f) {
-                        aMap.moveCamera(
-                            CameraUpdateFactory.newCameraPosition(
-                                com.amap.api.maps.model.CameraPosition(cp.target, cp.zoom, 0f, cp.bearing)
-                            )
-                        )
-                    }
-                }
+                aMap.applySystemMapTheme(darkMode, satelliteMap)
+                aMap.uiSettings.isTiltGesturesEnabled = gesturesEnabled
                 aMap.uiSettings.isScrollGesturesEnabled = gesturesEnabled
                 aMap.uiSettings.isZoomGesturesEnabled = gesturesEnabled
                 aMap.clear()
@@ -393,17 +385,17 @@ fun AmapDevicesMapView(
             )
         }
 
-        // 扁平/3D 模式切换，与一键定位同款玻璃按钮。
-        if (onFlatMapChange != null) {
+        // 标准图/卫星图切换，与一键定位同款玻璃按钮。
+        if (onSatelliteMapChange != null) {
             MapGlassIconButton(
                 snapshot = mapSnapshot,
                 darkMode = darkMode,
-                icon = if (flatMap) "cube" else "layers",
-                description = if (flatMap) "切换到3D地图" else "切换到扁平地图",
+                icon = if (satelliteMap) "map" else "globe",
+                description = if (satelliteMap) "切换到标准地图" else "切换到卫星地图",
                 bottomPadding = locateBottomPadding + 60.dp,
                 atTopEnd = locateAtTopEnd,
                 topOffset = 68.dp,
-                onClick = { onFlatMapChange(!flatMap) }
+                onClick = { onSatelliteMapChange(!satelliteMap) }
             )
         }
         MapLocateButton(
