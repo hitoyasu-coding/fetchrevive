@@ -1,6 +1,10 @@
-# ReFetch — HTC Fetch 蓝牙查找 App
+# ReFetch — HTC Fetch 复活方案
 
-一个面向 Android 12+ 的 HTC Fetch 替代客户端。使用官方公开的 BLE GATT 协议恢复：
+一个面向 Android 12+ 的 **HTC Fetch 复活方案**：让已停产的 Fetch 蓝牙防丢器在现代 Android 上继续使用。项目基于 HTC 官方公开的 BLE GATT 协议实现核心功能，并非官方产品，与 HTC 无关联。
+
+> **地图服务现状**：目前**仅尝试接入高德地图（Key 需自行申请）**，尚未适配 Google Maps、百度地图等其他地图服务。地图相关功能（最后已知位置、标准/卫星图切换）依赖高德 Key；蓝牙查找核心功能不依赖任何地图服务，无需 Key 即可使用。
+
+功能：
 
 - **多设备**：扫描并同时连接多个 Fetch，按 MAC 地址独立管理，可各自重命名
 - 就近扫描与连接 Fetch
@@ -156,7 +160,7 @@ PUSH_BACKEND_URL=https://your-server.example.com/push
 ## 6. 已知限制
 
 - **不是 AirTag**：原 Fetch 没有 GPS/蜂窝/UWB，无法接入 Find My 或 Find My Device 众包网络；“地图定位”记录的是手机在连接时的位置。
-- **需要高德 Key**：无 Key 时地图和定位会失败，蓝牙功能不受影响。
+- **地图仅支持高德**：目前只接入高德地图（需自行申请 Key），未适配 Google Maps / 百度地图等；无 Key 时地图和定位不可用，但蓝牙查找核心功能不受影响。
 - **COUI-Kit 为预览版**：API 可能变化；若编译失败，优先核对 `io.github.itoseo:coui:0.0.1-alpha11` 与 Compose BOM 版本。
 - **OEM UI 说明**：COUI-Kit 是社区复刻库，与 OPPO 无官方关联；同样如需 HyperOS 风格，可替换为 `compose-miuix-ui/miuix`。
 - **iOS 不支持**：HTC 原生支持仅存在于旧版 Android/HTC Sense。
