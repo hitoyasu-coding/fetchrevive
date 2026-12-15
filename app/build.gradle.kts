@@ -34,7 +34,12 @@ android {
             if (hasReleaseSigning) signingConfig = signingConfigs.getByName("release")
         }
         release {
-            if (hasReleaseSigning) signingConfig = signingConfigs.getByName("release")
+            if (hasReleaseSigning) {
+                signingConfig = signingConfigs.getByName("release")
+            } else {
+                // 未配置发布签名时用系统默认 debug 签名，确保产物可直接安装。
+                signingConfig = signingConfigs.getByName("debug")
+            }
             isMinifyEnabled = false
         }
     }
