@@ -8,12 +8,30 @@ import com.example.fetchrevive.settings.AppSettingsStore
 import com.example.fetchrevive.util.Permissions
 
 object AmapLocator {
+    // 演示版（com.example.fetchrevive.demo）固定的虚拟位置：广州大学城 · 中山大学东校园。
+    // 用于 UI 展示，避免暴露真实坐标；所有定位请求在此统一返回虚拟值，连接 Tag 后亦然。
+    private const val VIRTUAL_LAT = 23.0436
+    private const val VIRTUAL_LNG = 113.3842
+    private const val VIRTUAL_ADDR = "广东省广州市番禺区大学城外环东路132号（中山大学东校园）"
+
     /** 获取一次当前位置；错误信息用于区分权限、Key、签名和网络问题。 */
     fun getCurrentLocation(
         context: Context,
         callback: (LastLocationStore.LastLocation?) -> Unit,
         onError: (String) -> Unit = {}
     ) {
+        // 演示版：直接返回虚拟坐标，不申请真实定位、不需要定位权限与 Key。
+        if (com.example.fetchrevive.BuildConfig.VIRTUAL_LOCATION) {
+            callback(
+                LastLocationStore.LastLocation(
+                    latitude = VIRTUAL_LAT,
+                    longitude = VIRTUAL_LNG,
+                    address = VIRTUAL_ADDR,
+                    timestamp = System.currentTimeMillis()
+                )
+            )
+            return
+        }
         if (!Permissions.hasLocation(context)) {
             callback(null)
             onError("未授予定位权限")
