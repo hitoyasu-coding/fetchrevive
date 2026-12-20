@@ -4,6 +4,7 @@ import android.view.ViewConfiguration
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -150,32 +151,36 @@ internal fun SwipeToDeleteItem(
                 }
             }
     ) {
-        Box(
-            Modifier
-                .matchParentSize()
-                .clip(SwipeDeleteShape)
-                .liquidGlassSurface(
-                    backdrop = backdrop,
-                    dark = dark,
-                    shape = SwipeDeleteShape,
-                    lowPower = lowPower,
-                    tintColor = SwipeDeleteTint,
-                    layerBlock = { alpha = revealProgress }
+        // 删除层：仅在露出进度可见时绘制。回位到 0 后彻底不进入组合，
+        // 避免深色模式下 alpha=0 的玻璃层残留一帧红色（drawBackdrop 在极低 alpha 下仍可能着色）。
+        if (revealProgress > 0.01f || deleting) {
+            Box(
+                Modifier
+                    .matchParentSize()
+                    .clip(SwipeDeleteShape)
+                    .liquidGlassSurface(
+                        backdrop = backdrop,
+                        dark = dark,
+                        shape = SwipeDeleteShape,
+                        lowPower = lowPower,
+                        tintColor = SwipeDeleteTint,
+                        layerBlock = { alpha = revealProgress }
+                    )
+                    .clickable(
+                        enabled = revealProgress > 0.55f && !deleting,
+                        interactionSource = deleteInteractionSource,
+                        indication = null,
+                        onClick = { delete() }
+                    ),
+                contentAlignment = Alignment.CenterEnd
+            ) {
+                Text(
+                    text = "删除",
+                    kind = CouiTextKind.ItemTitle,
+                    color = Color.White,
+                    modifier = Modifier.padding(end = 22.dp)
                 )
-                .clickable(
-                    enabled = revealProgress > 0.55f && !deleting,
-                    interactionSource = deleteInteractionSource,
-                    indication = null,
-                    onClick = { delete() }
-                ),
-            contentAlignment = Alignment.CenterEnd
-        ) {
-            Text(
-                text = "删除",
-                kind = CouiTextKind.ItemTitle,
-                color = Color.White,
-                modifier = Modifier.padding(end = 22.dp)
-            )
+            }
         }
 
         Box(
@@ -183,6 +188,11 @@ internal fun SwipeToDeleteItem(
                 .fillMaxWidth()
                 .onSizeChanged { rowWidthPx = it.width.toFloat() }
                 .graphicsLayer { translationX = offsetX }
+                // 内容层自带不透明底色：回位时即使有亚像素缝隙，也不会透出下方红色。
+                .background(
+                    if (dark) Color(0xFF1C1C1E) else Color(0xFFF2F2F7),
+                    SwipeDeleteShape
+                )
         ) {
             content()
 
