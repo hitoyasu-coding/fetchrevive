@@ -150,6 +150,8 @@ fun HomeScreen(
     var satelliteMap by rememberSaveable { mutableStateOf(false) }
     // 面板背后地图亮度（0..1），卫星图下据此自动切换文字配色。
     var panelBrightness by remember { mutableFloatStateOf(0.5f) }
+    // 定位按钮点击计数，传给地图组件触发定位。
+    var locateRequest by remember { mutableStateOf(0) }
     val baseColors = CouiPageDefaults.themeColors()
     // 卫星图影像明暗极端，面板 tint 很薄，固定文字色会随背后影像失去对比度。
     // 依据面板背后实时亮度在深/浅文字间插值，保证任意底图下都可读。
@@ -186,6 +188,8 @@ fun HomeScreen(
     var tab by rememberSaveable { mutableStateOf(AppTab.ITEMS) }
     var selectedAddress by rememberSaveable { mutableStateOf<String?>(null) }
     var keyInput by rememberSaveable { mutableStateOf(AppSettingsStore.amapKey.value) }
+    // 记录被清除的 Key，供“撤回”恢复，防止误触清空。
+    var clearedKey by rememberSaveable { mutableStateOf<String?>(null) }
     var backProgress by remember { mutableFloatStateOf(0f) }
     val initialCompact = LocalConfiguration.current.screenWidthDp < 600
     val defaultSheetFraction = if (initialCompact) 0.35f else 1f
@@ -361,6 +365,7 @@ fun HomeScreen(
                 gesturesEnabled = true,
                 blockedRegion = { panelScreenRect },
                 locateAtTopEnd = compact,
+                locateRequest = locateRequest,
                 satelliteMap = satelliteMap,
                 onSatelliteMapChange = { satelliteMap = it },
                 onBrightness = { panelBrightness = it },
@@ -373,6 +378,28 @@ fun HomeScreen(
         }
 
         Box(Modifier.fillMaxSize()) {
+            // 右上角玻璃按钮放在外层（与面板/底栏同层），使用 mapBackdrop 每帧实时采样；
+            // 若放在地图 layer 内部会造成 backdrop 自采样递归、RenderThread 栈溢出。
+            run {
+                MapGlassIconButton(
+                    backdrop = mapBackdrop,
+                    darkMode = dark,
+                    icon = if (satelliteMap) "map" else "globe",
+                    description = if (satelliteMap) "切换到标准地图" else "切换到卫星地图",
+                    atTopEnd = true,
+                    topOffset = 68.dp,
+                    onClick = { satelliteMap = !satelliteMap }
+                )
+                MapGlassIconButton(
+                    backdrop = mapBackdrop,
+                    darkMode = dark,
+                    icon = "locate",
+                    description = "一键定位",
+                    atTopEnd = true,
+                    topOffset = 12.dp,
+                    onClick = { locateRequest++ }
+                )
+            }
             if (!compact && !expanded) {
                 AppRail(
                     modifier = Modifier.align(Alignment.BottomStart),
@@ -599,6 +626,7 @@ fun HomeScreen(
                             ) {
                             SettingsTab(
                                 keyInput = keyInput,
+                                clearedKey = clearedKey,
                                 onKeyInput = { keyInput = it },
                                 lowPower = lowPower,
                                 colors = colors,
@@ -616,8 +644,17 @@ fun HomeScreen(
                                     AmapKeyManager.apply(context, keyInput)
                                 },
                                 onClearKey = {
+                                    clearedKey = keyInput.takeIf { it.isNotBlank() }
                                     keyInput = ""
                                     AppSettingsStore.clearAmapKey(context)
+                                },
+                                onRestoreKey = {
+                                    clearedKey?.let { restored ->
+                                        keyInput = restored
+                                        AppSettingsStore.saveAmapKey(context, restored)
+                                        AmapKeyManager.apply(context, restored)
+                                        clearedKey = null
+                                    }
                                 }
                             )
                         }
@@ -2070,6 +2107,7 @@ private fun InputField(
 @Composable
 private fun SettingsTab(
     keyInput: String,
+    clearedKey: String?,
     onKeyInput: (String) -> Unit,
     lowPower: Boolean,
     colors: CouiPageColors,
@@ -2083,7 +2121,8 @@ private fun SettingsTab(
     onConnect: (String) -> Unit,
     onDisconnectAll: () -> Unit,
     onSaveKey: () -> Unit,
-    onClearKey: () -> Unit
+    onClearKey: () -> Unit,
+    onRestoreKey: () -> Unit
 ) {
     var manualAddress by rememberSaveable { mutableStateOf("") }
     var keySaved by remember { mutableStateOf(false) }
@@ -2122,8 +2161,13 @@ private fun SettingsTab(
                     Spacer(Modifier.height(10.dp))
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         PrimaryButton(text = "保存 Key", backdrop = backdrop, onClick = { onSaveKey(); keySaved = true })
-                        Text(text = "清除", kind = CouiTextKind.ItemSummary, color = colors.title.copy(alpha = 0.82f),
-                            modifier = Modifier.noRipple { onClearKey(); keySaved = false })
+                        if (clearedKey != null) {
+                            Text(text = "撤回", kind = CouiTextKind.ItemSummary, color = Color(0xFF0066CC),
+                                modifier = Modifier.noRipple { onRestoreKey(); keySaved = false })
+                        } else {
+                            Text(text = "清除", kind = CouiTextKind.ItemSummary, color = colors.title.copy(alpha = 0.82f),
+                                modifier = Modifier.noRipple { onClearKey(); keySaved = false })
+                        }
                         if (keySaved) {
                             Text(text = "已保存", kind = CouiTextKind.ItemSummary, color = colors.title.copy(alpha = 0.82f))
                         }
