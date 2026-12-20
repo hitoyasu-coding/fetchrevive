@@ -270,6 +270,7 @@ fun AmapDevicesMapView(
     blockedRegion: (() -> android.graphics.RectF?)? = null,
     locateBottomPadding: Dp = 16.dp,
     locateAtTopEnd: Boolean = false,
+    locateRequest: Int = 0,
     satelliteMap: Boolean = false,
     onSatelliteMapChange: ((Boolean) -> Unit)? = null,
     onClusterClick: ((String) -> Unit)? = null
@@ -285,7 +286,6 @@ fun AmapDevicesMapView(
     var currentLocation by remember { mutableStateOf<LastLocationStore.LastLocation?>(null) }
     var locating by remember { mutableStateOf(false) }
     val context = LocalContext.current
-
     fun startLocation() {
         locating = true
         AmapLocator.getCurrentLocation(
@@ -320,6 +320,11 @@ fun AmapDevicesMapView(
             locating = true
             locationPermissionLauncher.launch(Manifest.permission.ACCESS_FINE_LOCATION)
         }
+    }
+
+    // 外层定位按钮通过递增 locateRequest 触发定位（按钮 UI 已移到 HomeScreen 以使用实时 backdrop）。
+    LaunchedEffect(locateRequest) {
+        if (locateRequest > 0) locateCurrentPosition()
     }
 
     val entries = devices.mapNotNull { device ->
@@ -398,12 +403,20 @@ fun AmapDevicesMapView(
                 }
                 if (focusAddress == null) {
                     cameraAddress = null
-                    if (!initialCameraApplied && entries.isNotEmpty()) {
-                        val first = entries.first()
-                        initialCameraApplied = true
-                        aMap.moveCamera(
-                            CameraUpdateFactory.newLatLngZoom(LatLng(first.latitude, first.longitude), 12f)
-                        )
+                    if (!initialCameraApplied) {
+                        if (entries.isNotEmpty()) {
+                            val first = entries.first()
+                            initialCameraApplied = true
+                            aMap.moveCamera(
+                                CameraUpdateFactory.newLatLngZoom(LatLng(first.latitude, first.longitude), 12f)
+                            )
+                        } else if (com.example.fetchrevive.BuildConfig.VIRTUAL_LOCATION) {
+                            // 演示版无设备时把镜头对准虚拟位置所在 campus，避免暴露真实定位。
+                            initialCameraApplied = true
+                            aMap.moveCamera(
+                                CameraUpdateFactory.newLatLngZoom(LatLng(23.0436, 113.3842), 15f)
+                            )
+                        }
                     }
                 } else if (focusAddress != cameraAddress) {
                     entries.firstOrNull { it.address == focusAddress }?.let { entry ->
@@ -439,33 +452,12 @@ fun AmapDevicesMapView(
             )
         }
 
-        // 标准图/卫星图切换，与一键定位同款玻璃按钮。
-        if (onSatelliteMapChange != null) {
-            MapGlassIconButton(
-                backdrop = mapLayerBackdrop,
-                darkMode = darkMode,
-                icon = if (satelliteMap) "map" else "globe",
-                description = if (satelliteMap) "切换到标准地图" else "切换到卫星地图",
-                bottomPadding = locateBottomPadding + 60.dp,
-                atTopEnd = locateAtTopEnd,
-                topOffset = 68.dp,
-                onClick = { onSatelliteMapChange(!satelliteMap) }
-            )
-        }
-        MapLocateButton(
-            backdrop = mapLayerBackdrop,
-            darkMode = darkMode,
-            locating = locating,
-            bottomPadding = locateBottomPadding,
-            atTopEnd = locateAtTopEnd,
-            onClick = { locateCurrentPosition() }
-        )
     }
     AmapLifecycle(mapView)
 }
 
 @Composable
-private fun BoxScope.MapGlassIconButton(
+internal fun BoxScope.MapGlassIconButton(
     backdrop: Backdrop,
     darkMode: Boolean,
     icon: String,
