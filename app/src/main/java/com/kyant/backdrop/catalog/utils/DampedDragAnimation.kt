@@ -112,6 +112,13 @@ class DampedDragAnimation(
         }
     }
 
+    /** 拖拽中直接跟手，不启动弹簧动画，避免与松手后的吸附动画竞争导致指示器停在半路。 */
+    fun snapValue(value: Float) {
+        animationScope.launch {
+            valueAnimation.snapTo(value.coerceIn(valueRange))
+        }
+    }
+
     fun animateToValue(value: Float) {
         animationScope.launch {
             mutatorMutex.mutate {
