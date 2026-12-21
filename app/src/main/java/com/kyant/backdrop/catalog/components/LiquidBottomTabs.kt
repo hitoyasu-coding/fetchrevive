@@ -114,12 +114,10 @@ fun LiquidBottomTabs(
                 pressedScale = 78f / 56f,
                 onDragStarted = {},
                 onDragStopped = {
-                    // 无条件吸附到最近的整数 tab：即使 didDrag=false（轻扫未达 touchSlop），
-                    // 只要指示器停在两个 tab 之间，也必须归位，否则会卡在中间。
                     val targetIndex = targetValue.fastRoundToInt().fastCoerceIn(0, tabsCount - 1)
                     this.updateValue(targetIndex.toFloat())
-                    // 无条件同步选中态：点击落在指示器上时 didDrag=false，但指示器已吸附到
-                    // targetIndex，若不同步 onTabSelected，会出现“胶囊在地图、文字高亮仍在物品”的错位。
+                    // 无条件同步选中态：点击落在指示器上时 didDrag=false，但胶囊已吸附到
+                    // targetIndex，若不同步会出现“胶囊在地图、文字高亮仍在物品”的错位。
                     if (selectedTabIndex() != targetIndex) {
                         onTabSelected(targetIndex)
                     }
