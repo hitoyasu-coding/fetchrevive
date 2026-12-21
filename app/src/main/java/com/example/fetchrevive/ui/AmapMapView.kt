@@ -286,6 +286,7 @@ fun AmapDevicesMapView(
     var currentLocation by remember { mutableStateOf<LastLocationStore.LastLocation?>(null) }
     var locating by remember { mutableStateOf(false) }
     val context = LocalContext.current
+
     fun startLocation() {
         locating = true
         AmapLocator.getCurrentLocation(
@@ -403,20 +404,12 @@ fun AmapDevicesMapView(
                 }
                 if (focusAddress == null) {
                     cameraAddress = null
-                    if (!initialCameraApplied) {
-                        if (entries.isNotEmpty()) {
-                            val first = entries.first()
-                            initialCameraApplied = true
-                            aMap.moveCamera(
-                                CameraUpdateFactory.newLatLngZoom(LatLng(first.latitude, first.longitude), 12f)
-                            )
-                        } else if (com.example.fetchrevive.BuildConfig.VIRTUAL_LOCATION) {
-                            // 演示版无设备时把镜头对准虚拟位置所在 campus，避免暴露真实定位。
-                            initialCameraApplied = true
-                            aMap.moveCamera(
-                                CameraUpdateFactory.newLatLngZoom(LatLng(23.0436, 113.3842), 15f)
-                            )
-                        }
+                    if (!initialCameraApplied && entries.isNotEmpty()) {
+                        val first = entries.first()
+                        initialCameraApplied = true
+                        aMap.moveCamera(
+                            CameraUpdateFactory.newLatLngZoom(LatLng(first.latitude, first.longitude), 12f)
+                        )
                     }
                 } else if (focusAddress != cameraAddress) {
                     entries.firstOrNull { it.address == focusAddress }?.let { entry ->
