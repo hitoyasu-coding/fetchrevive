@@ -48,11 +48,8 @@ android {
         applicationId = "com.example.fetchrevive"
         minSdk = 31
         targetSdk = 37
-        versionCode = 19
-        versionName = "2.3"
-        // 虚拟定位开关：给 UI 展示版用，固定坐标到广州大学城，避免暴露真实位置。
-        // 通过 local.properties 的 VIRTUAL_LOCATION=true 开启；默认关闭（真实定位）。
-        buildConfigField("Boolean", "VIRTUAL_LOCATION", localProp("VIRTUAL_LOCATION").equals("true", ignoreCase = true).toString())
+        versionCode = 20
+        versionName = "1.1"
 
         manifestPlaceholders["UMENG_APPKEY"] = localProp("UMENG_APPKEY").ifBlank { project.findProperty("UMENG_APPKEY")?.toString().orEmpty() }
         manifestPlaceholders["UMENG_MESSAGE_SECRET"] = localProp("UMENG_MESSAGE_SECRET").ifBlank { project.findProperty("UMENG_MESSAGE_SECRET")?.toString().orEmpty() }
