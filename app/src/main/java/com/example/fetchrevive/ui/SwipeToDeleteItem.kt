@@ -4,7 +4,6 @@ import android.view.ViewConfiguration
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -40,6 +39,8 @@ import kotlinx.coroutines.launch
 import kotlin.math.abs
 
 private val SwipeDeleteShape = RoundedRectangle(24.dp, RoundedCornerStyle.Continuous)
+// 删除层圆角比内容层（24dp）小 2dp，配合 2dp 内缩，确保四角不会从内容卡片圆角外露出。
+private val SwipeDeleteGlassShape = RoundedRectangle(22.dp, RoundedCornerStyle.Continuous)
 private val SwipeDeleteTint = Color(0xFFE24B3B).copy(alpha = 0.52f)
 
 /**
@@ -151,17 +152,18 @@ internal fun SwipeToDeleteItem(
                 }
             }
     ) {
-        // 删除层：仅在露出进度可见时绘制。回位到 0 后彻底不进入组合，
-        // 避免深色模式下 alpha=0 的玻璃层残留一帧红色（drawBackdrop 在极低 alpha 下仍可能着色）。
         if (revealProgress > 0.01f || deleting) {
             Box(
                 Modifier
                     .matchParentSize()
-                    .clip(SwipeDeleteShape)
+                    // 删除层内缩 2dp：内容层圆角处透明，若删除层与内容层同尺寸，
+                    // 回位后删除层的四个圆角会从内容卡片四角露出（深浅模式皆然）。
+                    .padding(horizontal = 2.dp, vertical = 2.dp)
+                    .clip(SwipeDeleteGlassShape)
                     .liquidGlassSurface(
                         backdrop = backdrop,
                         dark = dark,
-                        shape = SwipeDeleteShape,
+                        shape = SwipeDeleteGlassShape,
                         lowPower = lowPower,
                         tintColor = SwipeDeleteTint,
                         layerBlock = { alpha = revealProgress }
@@ -188,11 +190,7 @@ internal fun SwipeToDeleteItem(
                 .fillMaxWidth()
                 .onSizeChanged { rowWidthPx = it.width.toFloat() }
                 .graphicsLayer { translationX = offsetX }
-                // 内容层自带不透明底色：回位时即使有亚像素缝隙，也不会透出下方红色。
-                .background(
-                    if (dark) Color(0xFF1C1C1E) else Color(0xFFF2F2F7),
-                    SwipeDeleteShape
-                )
+                .clip(SwipeDeleteShape)
         ) {
             content()
 
